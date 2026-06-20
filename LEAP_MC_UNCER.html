@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monte Carlo Simulation: 2050 Net Emissions</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f9fafb;
+            color: #333;
+        }
+        h2 {
+            margin-top: 0;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 20px;
+            background: #f3f4f6;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .control-group label {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+        }
+        .val-display {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+            text-align: right;
+        }
+        #chart-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+        svg {
+            display: block;
+            margin: 0 auto;
+        }
+        .axis text {
+            font-size: 12px;
+        }
+        .legend text {
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>2050 Net Emissions Simulator</h2>
+    <p>Adjust the parameters below to run a 5,000-trial Monte Carlo simulation dynamically. The chart updates in real-time to show the baseline projections versus the net emissions after policy reductions.</p>
+    
+    <div class="controls">
+        <div class="control-group">
+            <label for="baseMean">Baseline Mean</label>
+            <input type="range" id="baseMean" min="15" max="25" step="0.1" value="19.5">
+            <div class="val-display"><span id="baseMeanVal">19.5</span> Billion kg</div>
+        </div>
+        <div class="control-group">
+            <label for="baseStd">Baseline Std Dev</label>
+            <input type="range" id="baseStd" min="0.1" max="2.0" step="0.1" value="0.9">
+            <div class="val-display"><span id="baseStdVal">0.9</span></div>
+        </div>
+        <div class="control-group">
+            <label for="shortTarget">Short-Term Target</label>
+            <input type="range" id="shortTarget" min="0.5" max="3.0" step="0.1" value="1.6">
+            <div class="val-display"><span id="shortTargetVal">1.6</span> Billion kg</div>
+        </div>
+        <div class="control-group">
+            <label for="midTarget">Mid-Term Target</label>
+            <input type="range" id="midTarget" min="0.5" max="3.0" step="0.1" value="1.2">
+            <div class="val-display"><span id="midTargetVal">1.2</span> Billion kg</div>
+        </div>
+        <div class="control-group">
+            <label for="longTarget">Long-Term Target</label>
+            <input type="range" id="longTarget" min="0.5" max="4.0" step="0.1" value="1.8">
+            <div class="val-display"><span id="longTargetVal">1.8</span> Billion kg</div>
+        </div>
+    </div>
+
+    <div id="chart-container"></div>
+</div>
+
+<script>
+    // Set up dimensions and margins
+    const margin = {top: 40, right: 150, bottom: 50, left: 60},
+          width = 960 - margin.left - margin.right,
+          height = 500 - margin.top - margin.bottom;
+
+    const svg = d3.select("#chart-container")
+      .append("svg")
+        .attr("width", width + margin.left + margin.right)
+        .attr("height", height + margin.top + margin.bottom)
+      .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    // Add X axis
+    const x = d3.scaleLinear().domain([5, 30]).range([0, width]);
+    const xAxis = svg.append("g")
+      .attr("transform", `translate(0,${height})`)
+      .attr("class", "axis")
+      .call(d3.axisBottom(x));
+
+    svg.append("text")
+        .attr("text-anchor", "center")
+        .attr("x", width / 2)
+        .attr("y", height + margin.bottom - 10)
+        .text("Billion Kilograms CO2-Equivalent")
+        .style("font-size", "14px");
+
+    // Add Y axis
+    const y = d3.scaleLinear().range([height, 0]);
+    const yAxis = svg.append("g").attr("class", "axis");
+
+    svg.append("text")
+        .attr("text-anchor", "center")
+        .attr("transform", "rotate(-90)")
+        .attr("y", -margin.left + 20)
+        .attr("x", -height / 2)
+        .text("Probability Density")
+        .style("font-size", "14px");
+
+    // Group elements
+    const baselinePath = svg.append("path");
+    const netPath = svg.append("path");
+    const baseLineMean = svg.append("line");
+    const netLineMean = svg.append("line");
+    
+    // Add Legend
+    const legend = svg.append("g").attr("class", "legend").attr("transform", `translate(${width + 10}, 0)`);
+    legend.append("rect").attr("x", 0).attr("y", 0).attr("width", 15).attr("height", 15).style("fill", "#ccc");
+    legend.append("text").attr("x", 20).attr("y", 12).text("Baseline 2050");
+    legend.append("rect").attr("x", 0).attr("y", 25).attr("width", 15).attr("height", 15).style("fill", "rgba(34, 139, 34, 0.6)");
+    legend.append("text").attr("x", 20).attr("y", 37).text("Net Emissions");
+    legend.append("line").attr("x1", 0).attr("x2", 15).attr("y1", 60).attr("y2", 60).style("stroke", "#666").style("stroke-width", 2).style("stroke-dasharray", "4,4");
+    legend.append("text").attr("x", 20).attr("y", 64).text("Mean Values");
+
+    // Helper: Triangular Distribution Generator
+    function randomTriangular(a, c, b) {
+        let u = Math.random();
+        let F = (c - a) / (b - a);
+        if (u < F) {
+            return a + Math.sqrt(u * (b - a) * (c - a));
+        } else {
+            return b - Math.sqrt((1 - u) * (b - a) * (b - c));
+        }
+    }
+
+    // Main Update Function
+    function updateSimulation() {
+        // Fetch inputs
+        const bMean = +document.getElementById('baseMean').value;
+        const bStd = +document.getElementById('baseStd').value;
+        const sTarget = +document.getElementById('shortTarget').value;
+        const mTarget = +document.getElementById('midTarget').value;
+        const lTarget = +document.getElementById('longTarget').value;
+
+        // Update labels
+        document.getElementById('baseMeanVal').innerText = bMean.toFixed(1);
+        document.getElementById('baseStdVal').innerText = bStd.toFixed(1);
+        document.getElementById('shortTargetVal').innerText = sTarget.toFixed(1);
+        document.getElementById('midTargetVal').innerText = mTarget.toFixed(1);
+        document.getElementById('longTargetVal').innerText = lTarget.toFixed(1);
+
+        const trials = 5000;
+        const baselineData = [];
+        const netData = [];
+
+        // Run Monte Carlo Trials
+        for(let i = 0; i < trials; i++) {
+            // 1. Baseline (Normal Dist)
+            const base = d3.randomNormal(bMean, bStd)();
+            baselineData.push(base);
+
+            // 2. Reductions (Triangular Dists with artificial spread around target)
+            const sRed = randomTriangular(Math.max(0, sTarget - 0.6), sTarget, sTarget + 0.6);
+            const mRed = randomTriangular(Math.max(0, mTarget - 0.6), mTarget, mTarget + 0.6);
+            const lRed = randomTriangular(Math.max(0, lTarget - 0.8), lTarget, lTarget + 1.0);
+
+            // 3. Net Emissions
+            netData.push(base - (sRed + mRed + lRed));
+        }
+
+        // Calculate KDE (Kernel Density Estimation)
+        function kernelDensityEstimator(kernel, X) {
+            return function(V) {
+                return X.map(x => [x, d3.mean(V, v => kernel(x - v))]);
+            };
+        }
+        function kernelEpanechnikov(k) {
+            return function(v) {
+                return Math.abs(v /= k) <= 1 ? 0.75 * (1 - v * v) / k : 0;
+            };
+        }
+
+        const kde = kernelDensityEstimator(kernelEpanechnikov(0.5), x.ticks(100));
+        const densityBaseline = kde(baselineData);
+        const densityNet = kde(netData);
+
+        // Update Y Axis
+        const maxDensity = d3.max([...densityBaseline, ...densityNet], d => d[1]);
+        y.domain([0, maxDensity * 1.1]);
+        yAxis.transition().duration(200).call(d3.axisLeft(y).ticks(5));
+
+        // Draw Baseline Area
+        baselinePath
+            .datum(densityBaseline)
+            .transition().duration(200)
+            .attr("fill", "#ccc")
+            .attr("opacity", 0.6)
+            .attr("stroke", "#999")
+            .attr("stroke-width", 1.5)
+            .attr("d",  d3.area()
+                .curve(d3.curveBasis)
+                .x(d => x(d[0]))
+                .y0(y(0))
+                .y1(d => y(d[1]))
+            );
+
+        // Draw Net Area
+        netPath
+            .datum(densityNet)
+            .transition().duration(200)
+            .attr("fill", "forestgreen")
+            .attr("opacity", 0.6)
+            .attr("stroke", "darkgreen")
+            .attr("stroke-width", 1.5)
+            .attr("d",  d3.area()
+                .curve(d3.curveBasis)
+                .x(d => x(d[0]))
+                .y0(y(0))
+                .y1(d => y(d[1]))
+            );
+
+        // Calculate and Draw Means
+        const meanB = d3.mean(baselineData);
+        const meanN = d3.mean(netData);
+
+        baseLineMean
+            .transition().duration(200)
+            .attr("x1", x(meanB))
+            .attr("x2", x(meanB))
+            .attr("y1", y(0))
+            .attr("y2", 0)
+            .style("stroke", "#666")
+            .style("stroke-width", 2)
+            .style("stroke-dasharray", "4,4");
+
+        netLineMean
+            .transition().duration(200)
+            .attr("x1", x(meanN))
+            .attr("x2", x(meanN))
+            .attr("y1", y(0))
+            .attr("y2", 0)
+            .style("stroke", "darkgreen")
+            .style("stroke-width", 2)
+            .style("stroke-dasharray", "4,4");
+    }
+
+    // Attach event listeners to sliders
+    d3.selectAll("input[type=range]").on("input", updateSimulation);
+
+    // Initial render
+    updateSimulation();
+
+</script>
+</body>
+</html>

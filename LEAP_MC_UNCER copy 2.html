@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprehensive Monte Carlo: 2050 Net Emissions</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .dashboard {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #1a202c;
+            margin-top: 0;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 30px;
+        }
+        .controls {
+            background: #f8fafc;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            max-height: 750px;
+            overflow-y: auto;
+        }
+        .control-section {
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .control-section h3 {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+            color: #2d3748;
+        }
+        .slider-group {
+            margin-bottom: 10px;
+        }
+        .slider-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+        .stats-panel {
+            display: flex;
+            justify-content: space-between;
+            background: #edf2f7;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .stat-box {
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #4a5568;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .text-green { color: #2f855a; }
+        .text-gray { color: #4a5568; }
+        .text-blue { color: #2b6cb0; }
+        .text-orange { color: #dd6b20; }
+        
+        #chart {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        .axis text { font-size: 12px; }
+        .legend text { font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <h1>2050 Net Emissions: Comprehensive Stochastic Simulation</h1>
+    
+    <div class="stats-panel">
+        <div class="stat-box">
+            <div class="stat-value text-gray" id="stat-base">0.00</div>
+            <div class="stat-label">Baseline Mean</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value text-blue" id="stat-reductions">0.00</div>
+            <div class="stat-label">Total Reductions</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value text-green" id="stat-net">0.00</div>
+            <div class="stat-label">Net Emissions Mean</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value text-orange" id="stat-p5">0.00</div>
+            <div class="stat-label">5th % (Optimistic)</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value text-orange" id="stat-p95">0.00</div>
+            <div class="stat-label">95th % (Pessimistic)</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="controls">
+            <div class="control-section">
+                <h3>Baseline 2050 (Normal Dist)</h3>
+                <div class="slider-group">
+                    <label>Mean <span><span id="val-bMean">19.5</span></span></label>
+                    <input type="range" id="in-bMean" min="15" max="25" step="0.1" value="19.5">
+                </div>
+                <div class="slider-group">
+                    <label>Std Dev <span><span id="val-bStd">0.9</span></span></label>
+                    <input type="range" id="in-bStd" min="0.1" max="2.0" step="0.1" value="0.9">
+                </div>
+            </div>
+
+            <div class="control-section">
+                <h3>Short-Term Target (Triangular)</h3>
+                <div class="slider-group">
+                    <label>Pessimistic (Min) <span><span id="val-sMin">1.0</span></span></label>
+                    <input type="range" id="in-sMin" min="0.5" max="2.0" step="0.1" value="1.0">
+                </div>
+                <div class="slider-group">
+                    <label>Target (Mode) <span><span id="val-sMode">1.6</span></span></label>
+                    <input type="range" id="in-sMode" min="1.0" max="2.5" step="0.1" value="1.6">
+                </div>
+                <div class="slider-group">
+                    <label>Optimistic (Max) <span><span id="val-sMax">2.2</span></span></label>
+                    <input type="range" id="in-sMax" min="1.5" max="3.0" step="0.1" value="2.2">
+                </div>
+            </div>
+
+            <div class="control-section">
+                <h3>Mid-Term Target (Triangular)</h3>
+                <div class="slider-group">
+                    <label>Pessimistic (Min) <span><span id="val-mMin">0.7</span></span></label>
+                    <input type="range" id="in-mMin" min="0.0" max="1.5" step="0.1" value="0.7">
+                </div>
+                <div class="slider-group">
+                    <label>Target (Mode) <span><span id="val-mMode">1.2</span></span></label>
+                    <input type="range" id="in-mMode" min="0.5" max="2.0" step="0.1" value="1.2">
+                </div>
+                <div class="slider-group">
+                    <label>Optimistic (Max) <span><span id="val-mMax">1.7</span></span></label>
+                    <input type="range" id="in-mMax" min="1.0" max="2.5" step="0.1" value="1.7">
+                </div>
+            </div>
+
+            <div class="control-section" style="border-bottom: none;">
+                <h3>Long-Term Target (Triangular)</h3>
+                <div class="slider-group">
+                    <label>Pessimistic (Min) <span><span id="val-lMin">1.0</span></span></label>
+                    <input type="range" id="in-lMin" min="0.5" max="2.5" step="0.1" value="1.0">
+                </div>
+                <div class="slider-group">
+                    <label>Target (Mode) <span><span id="val-lMode">1.8</span></span></label>
+                    <input type="range" id="in-lMode" min="1.0" max="3.0" step="0.1" value="1.8">
+                </div>
+                <div class="slider-group">
+                    <label>Optimistic (Max) <span><span id="val-lMax">2.8</span></span></label>
+                    <input type="range" id="in-lMax" min="1.5" max="4.0" step="0.1" value="2.8">
+                </div>
+            </div>
+        </div>
+
+        <div id="chart"></div>
+    </div>
+</div>
+
+<script>
+    // Set up dimensions
+    const margin = {top: 30, right: 30, bottom: 50, left: 60},
+          width = 750 - margin.left - margin.right,
+          height = 550 - margin.top - margin.bottom;
+
+    const svg = d3.select("#chart")
+      .append("svg")
+        .attr("width", width + margin.left + margin.right)
+        .attr("height", height + margin.top + margin.bottom)
+      .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    // Add X axis
+    const x = d3.scaleLinear().domain([8, 25]).range([0, width]);
+    const xAxis = svg.append("g")
+      .attr("transform", `translate(0,${height})`)
+      .attr("class", "axis")
+      .call(d3.axisBottom(x));
+
+    svg.append("text")
+        .attr("text-anchor", "middle")
+        .attr("x", width / 2)
+        .attr("y", height + margin.bottom - 10)
+        .text("Billion Kilograms CO2-Equivalent")
+        .style("font-size", "14px").style("font-weight", "bold");
+
+    // Add Y axis
+    const y = d3.scaleLinear().range([height, 0]);
+    const yAxis = svg.append("g").attr("class", "axis");
+
+    svg.append("text")
+        .attr("text-anchor", "middle")
+        .attr("transform", "rotate(-90)")
+        .attr("y", -margin.left + 20)
+        .attr("x", -height / 2)
+        .text("Probability Density")
+        .style("font-size", "14px").style("font-weight", "bold");
+
+    // Elements
+    const baselinePath = svg.append("path");
+    const netPath = svg.append("path");
+    const baseLineMean = svg.append("line");
+    const netLineMean = svg.append("line");
+    
+    // Legend
+    const legend = svg.append("g").attr("class", "legend").attr("transform", `translate(${width - 150}, 10)`);
+    legend.append("rect").attr("x", 0).attr("y", 0).attr("width", 15).attr("height", 15).style("fill", "rgba(160, 174, 192, 0.5)");
+    legend.append("text").attr("x", 25).attr("y", 12).text("Baseline 2050");
+    legend.append("rect").attr("x", 0).attr("y", 25).attr("width", 15).attr("height", 15).style("fill", "rgba(72, 187, 120, 0.6)");
+    legend.append("text").attr("x", 25).attr("y", 37).text("Net Emissions");
+
+    // Random Generators
+    function randomNormal(mean, stdDev) {
+        let u = 1 - Math.random(); // Converting [0,1) to (0,1]
+        let v = Math.random();
+        let z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        return z * stdDev + mean;
+    }
+
+    function randomTriangular(a, c, b) {
+        // Enforce a <= c <= b logic in case sliders cross
+        if(a > c) a = c;
+        if(b < c) b = c;
+        if(a === b) return c; // edge case
+        
+        let u = Math.random();
+        let F = (c - a) / (b - a);
+        if (u < F) {
+            return a + Math.sqrt(u * (b - a) * (c - a));
+        } else {
+            return b - Math.sqrt((1 - u) * (b - a) * (b - c));
+        }
+    }
+
+    // Main Update Function
+    function runSimulation() {
+        // 1. Get Values
+        const bMean = parseFloat(document.getElementById('in-bMean').value);
+        const bStd = parseFloat(document.getElementById('in-bStd').value);
+        
+        const sMin = parseFloat(document.getElementById('in-sMin').value);
+        const sMode = parseFloat(document.getElementById('in-sMode').value);
+        const sMax = parseFloat(document.getElementById('in-sMax').value);
+
+        const mMin = parseFloat(document.getElementById('in-mMin').value);
+        const mMode = parseFloat(document.getElementById('in-mMode').value);
+        const mMax = parseFloat(document.getElementById('in-mMax').value);
+
+        const lMin = parseFloat(document.getElementById('in-lMin').value);
+        const lMode = parseFloat(document.getElementById('in-lMode').value);
+        const lMax = parseFloat(document.getElementById('in-lMax').value);
+
+        // Update Labels
+        document.getElementById('val-bMean').innerText = bMean.toFixed(1);
+        document.getElementById('val-bStd').innerText = bStd.toFixed(1);
+        document.getElementById('val-sMin').innerText = sMin.toFixed(1);
+        document.getElementById('val-sMode').innerText = sMode.toFixed(1);
+        document.getElementById('val-sMax').innerText = sMax.toFixed(1);
+        document.getElementById('val-mMin').innerText = mMin.toFixed(1);
+        document.getElementById('val-mMode').innerText = mMode.toFixed(1);
+        document.getElementById('val-mMax').innerText = mMax.toFixed(1);
+        document.getElementById('val-lMin').innerText = lMin.toFixed(1);
+        document.getElementById('val-lMode').innerText = lMode.toFixed(1);
+        document.getElementById('val-lMax').innerText = lMax.toFixed(1);
+
+        // 2. Run Trials
+        const trials = 5000;
+        const baseData = [];
+        const netData = [];
+        let sumReductions = 0;
+
+        for(let i=0; i<trials; i++) {
+            let base = randomNormal(bMean, bStd);
+            baseData.push(base);
+
+            let sRed = randomTriangular(sMin, sMode, sMax);
+            let mRed = randomTriangular(mMin, mMode, mMax);
+            let lRed = randomTriangular(lMin, lMode, lMax);
+            
+            let totalRed = sRed + mRed + lRed;
+            sumReductions += totalRed;
+            netData.push(base - totalRed);
+        }
+
+        // Calculate Stats
+        const avgBase = d3.mean(baseData);
+        const avgNet = d3.mean(netData);
+        const avgRed = sumReductions / trials;
+        const sortedNet = [...netData].sort(d3.ascending);
+        const p5 = d3.quantile(sortedNet, 0.05);
+        const p95 = d3.quantile(sortedNet, 0.95);
+
+        document.getElementById('stat-base').innerText = avgBase.toFixed(2);
+        document.getElementById('stat-net').innerText = avgNet.toFixed(2);
+        document.getElementById('stat-reductions').innerText = "- " + avgRed.toFixed(2);
+        document.getElementById('stat-p5').innerText = p5.toFixed(2);
+        document.getElementById('stat-p95').innerText = p95.toFixed(2);
+
+        // 3. Kernel Density Estimation
+        function kernelDensityEstimator(kernel, X) {
+            return function(V) {
+                return X.map(x => [x, d3.mean(V, v => kernel(x - v))]);
+            };
+        }
+        function kernelEpanechnikov(k) {
+            return function(v) { return Math.abs(v /= k) <= 1 ? 0.75 * (1 - v * v) / k : 0; };
+        }
+
+        const kde = kernelDensityEstimator(kernelEpanechnikov(0.6), x.ticks(100));
+        const densityBase = kde(baseData);
+        const densityNet = kde(netData);
+
+        // Update Y Axis
+        const maxDensity = d3.max([...densityBase, ...densityNet], d => d[1]);
+        y.domain([0, maxDensity * 1.1]);
+        yAxis.transition().duration(100).call(d3.axisLeft(y).ticks(5));
+
+        // Draw Paths
+        baselinePath
+            .datum(densityBase)
+            .transition().duration(100)
+            .attr("fill", "#a0aec0")
+            .attr("opacity", 0.4)
+            .attr("stroke", "#718096")
+            .attr("stroke-width", 1.5)
+            .attr("d", d3.area().curve(d3.curveBasis).x(d => x(d[0])).y0(y(0)).y1(d => y(d[1])));
+
+        netPath
+            .datum(densityNet)
+            .transition().duration(100)
+            .attr("fill", "#48bb78")
+            .attr("opacity", 0.5)
+            .attr("stroke", "#2f855a")
+            .attr("stroke-width", 2)
+            .attr("d", d3.area().curve(d3.curveBasis).x(d => x(d[0])).y0(y(0)).y1(d => y(d[1])));
+
+        // Draw Mean Lines
+        baseLineMean
+            .transition().duration(100)
+            .attr("x1", x(avgBase)).attr("x2", x(avgBase))
+            .attr("y1", y(0)).attr("y2", 0)
+            .style("stroke", "#4a5568")
+            .style("stroke-width", 2).style("stroke-dasharray", "5,5");
+
+        netLineMean
+            .transition().duration(100)
+            .attr("x1", x(avgNet)).attr("x2", x(avgNet))
+            .attr("y1", y(0)).attr("y2", 0)
+            .style("stroke", "#276749")
+            .style("stroke-width", 2).style("stroke-dasharray", "5,5");
+    }
+
+    // Attach listeners
+    d3.selectAll("input[type=range]").on("input", runSimulation);
+
+    // Initial run
+    runSimulation();
+</script>
+</body>
+</html>
